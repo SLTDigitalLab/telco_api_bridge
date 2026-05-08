@@ -1,0 +1,54 @@
+[project]
+name = "slt-skill-mcp"
+version = "0.1.0"
+description = "SLT Chatbot MCP server"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "httpx>=0.28.1",
+    "mcp[cli]>=1.26.0",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+slt-mcp = "slt_mcp:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "respx>=0.22",
+    "ruff>=0.15",
+    "pre-commit>=4.5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "SIM", # flake8-simplify
+]
+ignore = [
+    "B008", # do not perform function calls in default arguments (FastMCP uses this pattern)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["slt_mcp"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["slt_mcp"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

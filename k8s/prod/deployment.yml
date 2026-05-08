@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slt-skills-mcp
+  namespace: prod
+  labels:
+    app: slt-skills-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: slt-skills-mcp
+  template:
+    metadata:
+      labels:
+        app: slt-skills-mcp
+    spec:
+     
+      containers:
+        - name: slt-skills-mcp
+          image: articomvoiceacr.azurecr.io/slt-skills-mcp:prod
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          
+          envFrom:
+            - secretRef:
+                name: slt-skills-mcp-secret-prod
+         
+              
+          # Good for ~30 concurrent 1:1 AI conversations
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              memory: "1Gi"
+              
+  

@@ -1,0 +1,53 @@
+name: Build and Push Docker Image to ACR
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+env:
+  IMAGE_NAME: slt-skills-mcp
+  ACR_LOGIN_SERVER: ${{ secrets.ACR_NAME }}.azurecr.io
+
+jobs:
+  
+  build-and-push:
+    name: Build and Push
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write 
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Login to ACR
+        run: az acr login --name ${{ secrets.ACR_NAME }}
+
+     
+      - name: Build and Push Docker Image
+        run: |
+          IMAGE_TAG=prod
+          echo "🚀 Building image: $ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG"
+          docker build -t $ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG .
+          docker push $ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG
+
+          # 🧩 Also tag and push as 'latest'
+          docker tag $ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG $ACR_LOGIN_SERVER/$IMAGE_NAME:latest
+          docker push $ACR_LOGIN_SERVER/$IMAGE_NAME:prod
+
+          echo "✅ Images $IMAGE_TAG and latest pushed successfully to ACR"
+      - name: Force rollout restart (prod)
+        run: |
+          echo "🔁 Triggering rollout restart for articom-voice-aks-cluster in production..."
+          az aks get-credentials --resource-group articom-production-voice --name articom-voice-aks-cluster --overwrite-existing
+          kubectl rollout restart deployment slt-skills-mcp -n prod
+          kubectl rollout status deployment slt-skills-mcp -n prod
+          echo "✅ Production rollout completed successfully"
