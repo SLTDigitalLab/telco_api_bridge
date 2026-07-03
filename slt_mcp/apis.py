@@ -6,6 +6,8 @@ from slt_mcp.config import (
     MOBILE_BBVAS_BASE_URL,
     REFRESH_BASE_URL,
     X_IBM_CLIENT_ID,
+    KB_API_SECRET,
+    KB_API_URL,
 )
 from slt_mcp.http import http_client
 
@@ -396,6 +398,25 @@ async def refresh_access_token(username: str, refresh_token: str) -> dict:
             headers={
                 "Content-Type": "application/x-www-form-urlencoded",
                 "X-IBM-Client-Id": X_IBM_CLIENT_ID,
+            },
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+# --- 24. Knowledge Base Search ---
+
+
+async def search_knowledge_base(query: str, top_k: int = 3) -> dict:
+    """
+    Search the SLT knowledge base for information about packages, services, and other SLT topics.
+    """
+    async with http_client() as client:
+        resp = await client.post(
+            KB_API_URL,
+            json={"query": query, "top_k": top_k},
+            headers={
+                "x-auth-secret": KB_API_SECRET,
+                "Content-Type": "application/json",
             },
         )
         resp.raise_for_status()

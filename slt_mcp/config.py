@@ -58,6 +58,13 @@ REFRESH_BASE_URL: str = os.environ.get(
     "SLT_REFRESH_BASE_URL", "https://omniscapp.slt.lk/slt/ext/api/Account"
 )
 
+# ── Knowledge Base API ────────────────────────────────────────────────────────
+
+KB_API_URL: str = os.environ.get(
+    "SLT_KB_API_URL", "https://ww5659pvgk.execute-api.us-east-1.amazonaws.com/prod/retrieve"
+)
+KB_API_SECRET: str = os.environ.get("SLT_KB_API_SECRET", "")
+
 # ── Token lifecycle ───────────────────────────────────────────────────────────
 
 DEFAULT_TOKEN_TTL: int = int(os.environ.get("SLT_TOKEN_TTL", "3600"))
@@ -79,6 +86,13 @@ MCP_TRANSPORT: str = os.environ.get("MCP_TRANSPORT", "sse")
 # SSE server bind address and port
 MCP_HOST: str = os.environ.get("MCP_HOST", "127.0.0.1")
 MCP_PORT: int = int(os.environ.get("MCP_PORT", "8000"))
+
+# Comma-separated browser origins allowed to call the public REST OTP endpoints
+# (/api/otp/send, /api/otp/verify). Blank (default) disables CORS on them —
+# every other endpoint (including /sse) is unaffected either way.
+MCP_CORS_ORIGINS: list[str] = [
+    origin.strip() for origin in os.environ.get("MCP_CORS_ORIGINS", "").split(",") if origin.strip()
+]
 
 # ── Startup validation ────────────────────────────────────────────────────────
 

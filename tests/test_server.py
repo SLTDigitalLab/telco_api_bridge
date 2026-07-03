@@ -9,6 +9,8 @@ import pytest
 from slt_mcp.server import SessionState
 from slt_mcp.token_manager import TokenData, TokenManager
 
+EXPIRES_AT = time.time() + 3600
+
 PHONE = "0112345678"
 SUB_ID = "CEN2446071"
 ACC = "8042846232"
@@ -120,6 +122,97 @@ async def test_authenticate_does_not_expose_raw_token():
 
     assert "access_token" not in result
     assert "refresh_token" not in result
+
+
+# ── authenticate_with_token ───────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_authenticate_with_token_seeds_session():
+    from slt_mcp.server import authenticate_with_token
+
+    ctx = _make_ctx()
+    result = json.loads(
+        await authenticate_with_token(PHONE, TOKEN, "refresh", SUB_ID, ACC, EXPIRES_AT, ctx=ctx)
+    )
+
+    tm = ctx.request_context.lifespan_context.token_manager
+    tm.save.assert_called_once()
+    saved: TokenData = tm.save.call_args[0][0]
+    assert saved.telephone_no == PHONE
+    assert saved.access_token == TOKEN
+    assert saved.refresh_token == "refresh"
+    assert saved.subscriber_id == SUB_ID
+    assert saved.account_number == ACC
+    assert saved.expires_at == EXPIRES_AT
+    assert result["success"] is True
+
+
+@pytest.mark.asyncio
+async def test_authenticate_with_token_rejects_missing_fields():
+    from slt_mcp.server import authenticate_with_token
+
+    ctx = _make_ctx()
+    result = json.loads(
+        await authenticate_with_token(PHONE, "", "refresh", SUB_ID, ACC, EXPIRES_AT, ctx=ctx)
+    )
+
+    ctx.request_context.lifespan_context.token_manager.save.assert_not_called()
+    assert result["success"] is False
+
+
+@pytest.mark.asyncio
+async def test_authenticate_with_token_then_show_gb_balance_works():
+    """Seeding via authenticate_with_token alone must be enough for other tools
+    to work, without ever calling validate_customer_and_send_otp/verify_otp_and_authenticate
+    in that session."""
+    from slt_mcp.server import authenticate_with_token, show_gb_balance
+
+    ctx = MagicMock()
+    ctx.request_context.lifespan_context = SessionState(token_manager=TokenManager())
+
+    seed_result = json.loads(
+        await authenticate_with_token(PHONE, TOKEN, "refresh", SUB_ID, ACC, EXPIRES_AT, ctx=ctx)
+    )
+    assert seed_result["success"] is True
+
+    api_response = {"isSuccess": True, "dataBundle": {"status": "NORMAL"}}
+    with patch("slt_mcp.server.get_gb_balance", new=AsyncMock(return_value=api_response)) as mock:
+        result = json.loads(await show_gb_balance(PHONE, ctx=ctx))
+
+    mock.assert_called_once_with(SUB_ID, TOKEN)
+    assert result["isSuccess"] is True
+
+
+# ── _APIKeyMiddleware exemption ───────────────────────────────────────────────
+
+
+def test_rest_paths_bypass_api_key_middleware():
+    from starlette.testclient import TestClient
+
+    from slt_mcp.server import _PUBLIC_REST_PATHS, _APIKeyMiddleware, mcp
+
+    app = _APIKeyMiddleware(mcp.sse_app(), "secret", exempt_paths=_PUBLIC_REST_PATHS)
+    with patch(
+        "slt_mcp.server.step1_validate_and_send_otp",
+        new=AsyncMock(return_value={"success": True, "session_id": "abc"}),
+    ):
+        client = TestClient(app)
+        response = client.post("/api/otp/send", json={"telephone_no": PHONE})
+
+    assert response.status_code != 401
+
+
+def test_sse_still_requires_api_key_after_exemption_added():
+    from starlette.testclient import TestClient
+
+    from slt_mcp.server import _PUBLIC_REST_PATHS, _APIKeyMiddleware, mcp
+
+    app = _APIKeyMiddleware(mcp.sse_app(), "secret", exempt_paths=_PUBLIC_REST_PATHS)
+    client = TestClient(app)
+    response = client.get("/sse")
+
+    assert response.status_code == 401
 
 
 # ── Session isolation ─────────────────────────────────────────────────────────
