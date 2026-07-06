@@ -21,6 +21,7 @@ from slt_mcp.apis import (
     get_lte_prepaid_package_list,
     get_lte_subscriber_status,
     get_lte_wallet_detail,
+    get_package_upgrade_options,
     get_reload_history,
     get_service_detail,
     get_vas_data_bundle_packages,
@@ -36,27 +37,6 @@ from slt_mcp.auth import (
 )
 from slt_mcp.config import DEFAULT_TOKEN_TTL, MCP_HOST, MCP_PORT
 from slt_mcp.token_manager import TokenData, TokenManager
-
-# Maps common agent-supplied technology terms to the canonical values stored in packages
-_TECHNOLOGY_ALIASES: dict[str, str] = {
-    "ftth": "Fibre",
-    "fiber": "Fibre",
-    "fibre": "Fibre",
-    "fttp": "Fibre",
-    "4g lte": "4G",
-    "4glte": "4G",
-    "lte": "4G",
-    "hbb": "4G",
-    "volte": "VoLTE",
-    "adsl": "ADSL",
-    "megaline": "Megaline",
-}
-
-# Pre-built alias→canonical pairs for the MCP tool description
-_CANONICAL_TECHNOLOGIES = sorted(set(_TECHNOLOGY_ALIASES.values()))
-_ALIAS_PAIRS = ", ".join(
-    f"'{alias}' → '{canonical}'" for alias, canonical in sorted(_TECHNOLOGY_ALIASES.items())
-)
 
 # ── Session state ─────────────────────────────────────────────────────────────
 
@@ -805,303 +785,6 @@ async def subscribe_lte_prepaid_package(
     return json.dumps(result, indent=2)
 
 
-# ── Package Search & Catalog Tools ────────────────────────────────────────────
-
-
-_LIST_TECHNOLOGY_ALIASES_DESC = (
-    "Return every accepted technology keyword and its canonical value.\n\n"
-    "Call this before using filter_packages_by_criteria or advanced_package_search "
-    "so you always pass a recognised technology value.\n\n"
-    f"Canonical values: {', '.join(_CANONICAL_TECHNOLOGIES)}\n\n"
-    f"Alias → Canonical mappings: {_ALIAS_PAIRS}\n\n"
-    "All values are matched case-insensitively, so 'FTTH', 'ftth', and 'Ftth' "
-    "all resolve to 'Fibre'."
-)
-
-
-# @mcp.tool(description=_LIST_TECHNOLOGY_ALIASES_DESC)
-# async def list_technology_aliases() -> str:
-#     return json.dumps(
-#         {
-#             "success": True,
-#             "canonical_values": _CANONICAL_TECHNOLOGIES,
-#             "aliases": _TECHNOLOGY_ALIASES,
-#         },
-#         indent=2,
-#     )
-
-
-# @mcp.tool()
-# async def search_packages(
-#     query: str,
-#     catalog: str | None = "all",
-# ) -> str:
-#     """
-#     Search packages by text query.
-
-#     Searches across ALL SLT product catalogs by default — broadband, prepaid,
-#     add-ons, voice, VAS, and more. No need to know which catalog contains the
-#     package; just describe what you're looking for.
-
-#     Args:
-#         query: What to search for (e.g. 'unlimited fibre', 'gaming bundle', 'voice').
-#                Word-order doesn't matter — 'fibre unlimited' matches 'Unlimited Fibre Home'.
-#         catalog: Optional catalog to restrict search. Defaults to 'all' (recommended).
-#                  Options: 'postpaid', 'prepaid', 'addons', 'voice', 'vas',
-#                  'voice_charges', 'voice_vas', or aliases like 'ftth', 'lte', '4g'.
-
-#     Returns list of matching packages with full details and which catalog they belong to.
-#     """
-#     return search_packages_tool(catalog or "all", query)
-
-
-# @mcp.tool()
-# async def list_all_packages(
-#     catalog: str | None = "all",
-#     limit: int | None = 50,
-#     sort_by: str | None = "name",
-# ) -> str:
-#     """
-#     List packages from a catalog with optional sorting and limiting.
-
-#     Args:
-#         catalog: Package catalog to list. Default 'all' returns every SLT package.
-#                  Options: 'postpaid', 'prepaid', 'addons', 'voice', 'vas',
-#                  'voice_charges', 'voice_vas', or aliases like 'ftth', 'lte'.
-#         limit: Maximum number of packages to return (default 50).
-#         sort_by: Field to sort by — 'name', 'price', 'catalog', etc. (default 'name').
-
-#     Returns paginated list of packages sorted by specified field.
-#     """
-#     return list_packages_tool(catalog or "all", limit or 50, sort_by or "name")
-
-
-# @mcp.tool()
-# async def filter_packages_by_criteria(
-#     catalog: str | None = "all",
-#     technology: str | None = "",
-#     category: str | None = "",
-#     data: str | None = "",
-# ) -> str:
-#     """
-#     Filter packages by exact field criteria.
-
-#     Args:
-#         catalog: Catalog to filter (default 'all' — all SLT products).
-#         technology: Technology type. Use list_technology_aliases to get the full
-#                     alias map. Common values: 'Fibre' (or 'FTTH'/'fiber'/'fttp'),
-#                     '4G' (or 'LTE'/'HBB'), 'ADSL', 'Megaline', 'VoLTE'.
-#                     Case-insensitive.
-#         category: Package category (e.g. 'Unlimited Fibre', 'Anytime Data 4G').
-#         data: Data allowance string (e.g. 'Unlimited', '50GB', '100GB').
-#               Case-insensitive — 'unlimited' matches 'Unlimited'.
-
-#     Returns packages matching all specified criteria.
-#     """
-#     filters = {}
-#     if technology:
-#         filters["technology"] = _TECHNOLOGY_ALIASES.get(technology.lower(), technology)
-#     if category:
-#         filters["category"] = category
-#     if data:
-#         filters["data"] = data
-
-#     return filter_packages_tool(catalog or "all", **filters)
-
-
-# @mcp.tool()
-# async def filter_by_price(
-#     min_price: float | None = 0,
-#     max_price: float | None = 999999,
-#     catalog: str | None = "all",
-# ) -> str:
-#     """
-#     Find packages within a specific price range.
-
-#     Works across all catalog types including voice packages (monthly rental)
-#     and add-on bundles. All entries have a normalized 'price' field.
-
-#     Args:
-#         min_price: Minimum price in LKR (default 0).
-#         max_price: Maximum price in LKR (default 999999).
-#         catalog: Catalog to filter (default 'all' — searches everything).
-
-#     Returns packages with prices within the specified range.
-#     """
-#     return filter_by_price_range_tool(
-#         catalog or "all",
-#         min_price if min_price is not None else 0,
-#         max_price if max_price is not None else 999999,
-#     )
-
-
-# @mcp.tool()
-# async def get_package_info(
-#     package_id: str,
-#     catalog: str | None = "all",
-# ) -> str:
-#     """
-#     Get detailed information about a specific package by ID.
-
-#     Args:
-#         package_id: Package ID (e.g. 'PKG_POST_001', 'ADDON_005', 'VAS_001').
-#         catalog: Catalog to look in (default 'all' — searches across every catalog).
-
-#     Returns complete package details including all fields, features, and pricing.
-#     """
-#     return get_package_details_tool(catalog or "all", package_id)
-
-
-# @mcp.tool()
-# async def compare_packages_side_by_side(
-#     package_ids: list,
-#     catalog: str | None = "all",
-# ) -> str:
-#     """
-#     Compare multiple packages side-by-side for easy evaluation.
-
-#     Args:
-#         package_ids: List of package IDs to compare (e.g. ['PKG_POST_001', 'ADDON_005']).
-#         catalog: Catalog to look in (default 'all' — works for IDs from any catalog).
-
-#     Returns comparison with all package details aligned for easy analysis.
-#     """
-#     return compare_packages_tool(catalog or "all", package_ids)
-
-
-# @mcp.tool()
-# async def get_package_categories(catalog: str | None = "all") -> str:
-#     """
-#     Get all available package categories in a catalog.
-
-#     Args:
-#         catalog: Catalog to analyze (default 'all' — shows all categories across every product).
-
-#     Returns list of unique category names.
-#     """
-#     return get_categories_tool(catalog or "all")
-
-
-# @mcp.tool()
-# async def get_technologies(catalog: str | None = "all") -> str:
-#     """
-#     Get all available technologies in a package catalog.
-
-#     Args:
-#         catalog: Catalog to analyze (default 'all').
-
-#     Returns list of unique technology types (e.g. Fibre, 4G, ADSL, VoLTE).
-#     """
-#     return get_technologies_tool(catalog or "all")
-
-
-# @mcp.tool()
-# async def advanced_package_search(
-#     query: str | None = "",
-#     catalog: str | None = "all",
-#     technology: str | None = "",
-#     category: str | None = "",
-#     min_price: float | None = 0,
-#     max_price: float | None = 999999,
-#     sort_by: str | None = "price",
-#     limit: int | None = 20,
-# ) -> str:
-#     """
-#     Advanced package search with text query and multiple filters combined.
-
-#     Searches every catalog by default. Use this for agent-driven recommendations
-#     when you want to combine a text description with price/technology constraints.
-
-#     Args:
-#         query: Free-text search (e.g. 'gaming unlimited', 'youtube bundle').
-#         catalog: Catalog to search (default 'all').
-#         technology: Filter by technology. Call list_technology_aliases for the
-#                     full map. Common: 'Fibre'/'FTTH', '4G'/'LTE', 'ADSL', 'Megaline', 'VoLTE'.
-#         category: Filter by exact category name.
-#         min_price: Minimum price in LKR (default 0).
-#         max_price: Maximum price in LKR (default 999999).
-#         sort_by: Field to sort results by (default 'price').
-#         limit: Maximum results to return (default 20).
-
-#     Returns filtered and sorted packages matching all criteria.
-#     """
-#     filters = {}
-#     if technology:
-#         filters["technology"] = _TECHNOLOGY_ALIASES.get(technology.lower(), technology)
-#     if category:
-#         filters["category"] = category
-
-#     eff_min = min_price if min_price is not None else 0
-#     eff_max = max_price if max_price is not None else 999999
-#     price_range = {"min": eff_min, "max": eff_max}
-
-#     return advanced_search_tool(
-#         catalog or "all",
-#         text_query=query or None,
-#         filters=filters if filters else None,
-#         price_range=price_range,
-#         sort_by=sort_by or "price",
-#         limit=limit or 20,
-#     )
-
-
-# @mcp.tool()
-# async def get_catalog_details(catalog: str | None = "all") -> str:
-#     """
-#     Get metadata about a package catalog.
-
-#     Args:
-#         catalog: Catalog name (default 'all'). Options: 'postpaid', 'prepaid',
-#                  'addons', 'voice', 'vas', 'voice_charges', 'voice_vas',
-#                  or aliases ('ftth', '4g', 'lte', etc.).
-
-#     Returns catalog metadata: total count, price ranges, available fields,
-#     technologies, and categories.
-#     """
-#     return get_catalog_info_tool(catalog or "all")
-
-
-# # ── Voice Call Charges & Time Bands ───────────────────────────────────────────
-
-
-# @mcp.tool()
-# async def get_voice_time_bands() -> str:
-#     """
-#     Get SLT voice call time band definitions.
-
-#     Returns the Active Hours and Leisure Hours time bands that determine
-#     when different call rates apply for voice packages.
-#     """
-#     return get_voice_time_bands_tool()
-
-
-# @mcp.tool()
-# async def get_voice_call_charges(technology: str | None = "") -> str:
-#     """
-#     Get voice call charges organized by technology.
-
-#     Args:
-#         technology: Filter by technology ('Fibre', 'Megaline', 'VoLTE', or empty for all).
-
-#     Returns voice call charges including on-net rates, off-net rates, and
-#     free benefits for different bundle types (Single Play, Double Play, Triple Play).
-#     """
-#     return get_voice_charges_by_technology_tool(technology or "")
-
-
-# @mcp.tool()
-# async def get_play_configurations() -> str:
-#     """
-#     Get SLT play configuration definitions (Single, Double, Triple Play).
-
-#     Returns what services are included in each play configuration:
-#     - Single Play: Voice only
-#     - Double Play: Voice + Broadband (or Voice + PEO TV)
-#     - Triple Play: Voice + Broadband + PEO TV
-#     """
-#     return get_voice_play_configurations_tool()
-
-
 # ── Knowledge Base Search ─────────────────────────────────────────────────────
 
 
@@ -1141,6 +824,40 @@ async def search_knowledgebase_tool(
         return json.dumps(result, indent=2)
     except Exception as e:
         return _err(f"Knowledge base search failed: {e}")
+
+
+# ── Package Upgrade Comparison ────────────────────────────────────────────────
+
+
+@mcp.tool(meta={"latency": "mid"})
+async def compare_package(
+    current_package_name: str,
+    current_price: float,
+    top_k: int = 5,
+) -> str:
+    """
+    Compare the customer's current package against available upgrade options.
+
+    Always recommends packages priced HIGHER than the current one — use this
+    when a customer asks to compare packages, upgrade, or "what's better than
+    my current plan". Never suggest a package priced the same as or lower
+    than current_price.
+
+    Args:
+        current_package_name: The customer's current package name (from
+                               show_gb_balance or show_service_detail).
+        current_price: The customer's current package monthly price in LKR.
+        top_k: Number of knowledge base results to consider (default: 5).
+
+    Returns the current package context, knowledge base content about
+    higher-tier packages, and an explicit instruction to only recommend
+    packages priced above current_price.
+    """
+    try:
+        result = await get_package_upgrade_options(current_package_name, current_price, top_k)
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        return _err(f"Package comparison failed: {e}")
 
 
 # ── Tool Latency Registry ─────────────────────────────────────────────────────

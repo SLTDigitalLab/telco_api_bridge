@@ -2,12 +2,12 @@ from slt_mcp.config import (
     ACCOUNT_BASE_URL,
     BBVAS_BASE_URL,
     FAULT_BASE_URL,
+    KB_API_SECRET,
+    KB_API_URL,
     LTE_BASE_URL,
     MOBILE_BBVAS_BASE_URL,
     REFRESH_BASE_URL,
     X_IBM_CLIENT_ID,
-    KB_API_SECRET,
-    KB_API_URL,
 )
 from slt_mcp.http import http_client
 
@@ -403,6 +403,7 @@ async def refresh_access_token(username: str, refresh_token: str) -> dict:
         resp.raise_for_status()
         return resp.json()
 
+
 # --- 24. Knowledge Base Search ---
 
 
@@ -421,3 +422,40 @@ async def search_knowledge_base(query: str, top_k: int = 3) -> dict:
         )
         resp.raise_for_status()
         return resp.json()
+
+
+# --- 25. Package Upgrade Comparison ---
+
+
+async def get_package_upgrade_options(
+    current_package_name: str,
+    current_price: float,
+    top_k: int = 5,
+) -> dict:
+    """
+    Find upgrade options for a customer's current package via the knowledge base.
+
+    The knowledge base only returns unstructured text chunks (no structured
+    price field per package), so this embeds the current package name and
+    price into the search query and pairs the results with an explicit
+    instruction to only recommend packages priced higher than current_price.
+    """
+    query = (
+        f"Packages priced higher than {current_price} LKR, as an upgrade "
+        f"from the '{current_package_name}' package"
+    )
+    kb_result = await search_knowledge_base(query, top_k)
+    return {
+        "current_package": {
+            "name": current_package_name,
+            "price": current_price,
+        },
+        "instruction": (
+            f"Only recommend packages whose price is strictly higher than "
+            f"{current_price} LKR (the customer's current package price). "
+            "Never recommend a package priced the same as or lower than the "
+            "current one — verify the price of each candidate before "
+            "suggesting it."
+        ),
+        **kb_result,
+    }
